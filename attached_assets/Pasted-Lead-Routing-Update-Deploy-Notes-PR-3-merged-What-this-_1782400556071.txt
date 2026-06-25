@@ -1,0 +1,20 @@
+Lead Routing Update — Deploy Notes (PR #3, merged)
+What this fixes: European families were at risk of misrouting because 5‑digit European postal codes are numerically identical to US ZIP prefixes (Paris 75008 looks exactly like Dallas 750). On a lead with a blank Country field, the router fell through to the US ZIP table and could send a Paris family to the Dallas expert. (The existing CRM data was not wrong — those families are correctly owned; only the live router on blank‑country leads was leaking.)
+
+Files changed
+routing-engine.js — new parsePhoneCC(), looksDomestic(); rewritten checkInternational(); whole‑state lookup + jump‑ball fallback in routing.
+routing-config.js — new PHONE_CC_ROUTES, STATE_ROUTES, ZIP3_STATE_RANGES, INACTIVE_OWNER_IDS, JUMP_BALL_OWNER_ID; added Heather Messer; fixed Monica Hirsch's profile.
+territory/ (new) — territory-map.html (interactive US map), territory-plan.md (full write‑up), verify-patch.js (24/24 passing).
+New routing behavior — resolution order
+Existing family → 2. Requested expert (URL) → 3. International by Country, else by phone dialing code (+33→Catherine, +39/+377→Laura, +44→Carrie, +972→Pamela…) → 4. ZIP exact → ZIP‑3 metro → whole‑state default → 5. Area code → 6. AI → 7. US jump ball → Lindsey Schwimmer, non‑US → Office.
+A bare US 10‑digit number (e.g. 330‑555‑1234) is never misread as +33 France.
+Whole‑state coverage: single‑expert states are owned end‑to‑end — e.g. all of Virginia → Lindsey Binstock, Columbus OH → Ashley. Multi‑expert states (NY/NJ/PA/FL/IL) keep their metro splits.
+Jump balls (low‑density/uncovered US) now go to Lindsey Schwimmer instead of Camp Experts Office.
+Roster changes
+Now inactive (no new leads; skipped in existing‑family matching): Lara Weinberg, Leslie Zeller, Michelle Burger (Livingston → Risa now), Lisa Dalinka, Julie Rosenberg.
+Heather Messer added as active (Rye Brook 10573).
+New England: MA/RI → Emily Rothenberg; Boston 021 → Wendy Marks; CT → Amanda + Emily Rothenberg; NH/VT/ME → jump ball.
+Not changed
+No live HubSpot records were edited. Existing ownership stays put; a family only re‑routes if they resubmit via the website.
+Honored the base branch's TEST_MODE removal and DC/VA ZIP‑only decision.
+Verify after deploy
