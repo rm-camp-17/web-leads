@@ -342,7 +342,8 @@ async function handleDetailedForm(normalized, rawPayload) {
   await hubspot.updateContact(contactId, updateProps);
   console.log(`[detailed-form] Updated contact ${contactId} with owner and location`);
 
-  const childDealPromises = children.map(async (child) => {
+  const childDealResults = [];
+  for (const child of children) {
     try {
       const budget = child.budget_per_week || '';
       const age = child.birth_date ? calculateAge(child.birth_date) : null;
@@ -379,15 +380,13 @@ async function handleDetailedForm(normalized, rawPayload) {
       });
       console.log(`[detailed-form] Created deal ${deal.id} for ${dealName}`);
 
-      return { childId: created.id, dealId: deal.id };
+      childDealResults.push({ childId: created.id, dealId: deal.id });
     } catch (err) {
       console.error(`[detailed-form] Error creating child/deal for ${child.first_name}:`, err.message);
       sb.logError({ source: 'detailed-form-child-deal', errorMessage: err.message, context: { email, childName: `${child.first_name} ${child.last_name}` } });
-      return null;
+      childDealResults.push(null);
     }
-  });
-
-  const childDealResults = await Promise.all(childDealPromises);
+  }
 
   const RENEE_ID = '87283318';
   const isRenee = routingResult.expertId === RENEE_ID;
