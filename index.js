@@ -188,6 +188,8 @@ async function handleShortForm(normalized, rawPayload) {
   }
 
   const familyName = `${normalized.first_name || ''} ${normalized.last_name || ''}`.trim() || email;
+  const lastName = normalized.last_name || '';
+  const householdDisplayName = lastName ? `${lastName} Family` : (normalized.first_name || email);
   let householdRecordId;
   try {
     const existingHousehold = await hubspot.searchHouseholdByEmail(email);
@@ -198,7 +200,8 @@ async function handleShortForm(normalized, rawPayload) {
       const householdId = `WF_${Date.now()}`;
       const household = await hubspot.createHousehold({
         householdId,
-        familyName,
+        householdName: householdDisplayName,
+        lastName,
         email,
         phone: normalized.phone,
         ownerId: CAMP_EXPERTS_OFFICE_ID,
@@ -280,6 +283,11 @@ async function handleDetailedForm(normalized, rawPayload) {
 
   const isReturningFamily = routingResult.rule.startsWith('existing_family');
   const familyName = `${normalized.first_name || ''} ${normalized.last_name || ''}`.trim() || email;
+  const lastName = normalized.last_name || '';
+  const city = normalized.city || '';
+  const householdDisplayName = lastName
+    ? (city ? `${lastName} Family - ${city}` : `${lastName} Family`)
+    : (normalized.first_name || email);
   const expert = EXPERTS[routingResult.expertId];
 
   let householdRecordId = pendingLead?.raw_payload?._householdRecordId || null;
@@ -287,6 +295,8 @@ async function handleDetailedForm(normalized, rawPayload) {
   if (householdRecordId) {
     try {
       const hhUpdate = {
+        household_name: householdDisplayName,
+        familyname: lastName || undefined,
         zip: normalized.zip || undefined,
         num_children: children.length ? String(children.length) : undefined,
         hubspot_owner_id: routingResult.expertId,
@@ -305,6 +315,8 @@ async function handleDetailedForm(normalized, rawPayload) {
         householdRecordId = existingHousehold.id;
         console.log(`[detailed-form] Found existing Household ${householdRecordId}`);
         const hhUpdate2 = {
+          household_name: householdDisplayName,
+          familyname: lastName || undefined,
           zip: normalized.zip || undefined,
           num_children: children.length ? String(children.length) : undefined,
           hubspot_owner_id: routingResult.expertId,
@@ -315,7 +327,8 @@ async function handleDetailedForm(normalized, rawPayload) {
         const householdId = `WF_${Date.now()}`;
         const household = await hubspot.createHousehold({
           householdId,
-          familyName,
+          householdName: householdDisplayName,
+          lastName,
           email,
           phone: normalized.phone,
           zip: normalized.zip,
@@ -385,6 +398,18 @@ async function handleDetailedForm(normalized, rawPayload) {
       console.error(`[detailed-form] Error creating child/deal for ${child.first_name}:`, err.message);
       sb.logError({ source: 'detailed-form-child-deal', errorMessage: err.message, context: { email, childName: `${child.first_name} ${child.last_name}` } });
       childDealResults.push(null);
+    }
+  }
+
+  if (normalized.description && normalized.description.trim() && (contactId || householdRecordId)) {
+    try {
+      const childIds = childDealResults.filter(Boolean).map(r => r.childId);
+      const note = await hubspot.createNote(normalized.description.trim());
+      await hubspot.associateNote(note.id, contactId, householdRecordId, childIds);
+      console.log(`[detailed-form] Logged note ${note.id} on contact, household, and ${childIds.length} child(ren)`);
+    } catch (err) {
+      console.error('[detailed-form] Error logging description note:', err.message);
+      sb.logError({ source: 'detailed-form-note', errorMessage: err.message, context: { email } });
     }
   }
 

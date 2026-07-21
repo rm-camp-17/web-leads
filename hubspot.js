@@ -101,12 +101,12 @@ async function searchHouseholdByEmail(email) {
   }
 }
 
-async function createHousehold({ householdId, familyName, email, phone, zip, country, numChildren, ownerId }) {
+async function createHousehold({ householdId, householdName, lastName, email, phone, zip, country, numChildren, ownerId }) {
   const properties = {
     householdid: householdId,
   };
-  if (familyName) properties.household_name = familyName;
-  if (familyName) properties.familyname = familyName;
+  if (householdName) properties.household_name = householdName;
+  if (lastName) properties.familyname = lastName;
   if (email) properties.emailaddress = email;
   if (phone) properties.cellnumber = phone;
   if (zip) properties.zip = zip;
@@ -257,6 +257,29 @@ async function getHouseholdContacts(householdId) {
   }
 }
 
+async function createNote(noteBody) {
+  const data = await hubspotFetch('/crm/v3/objects/notes', {
+    method: 'POST',
+    body: JSON.stringify({
+      properties: {
+        hs_note_body: noteBody,
+        hs_timestamp: new Date().toISOString(),
+      },
+    }),
+  });
+  return data;
+}
+
+async function associateNote(noteId, contactId, householdId, childIds = []) {
+  const assocCalls = [];
+  if (contactId) assocCalls.push(associateObjects('notes', noteId, 'contacts', contactId, 202, 'HUBSPOT_DEFINED'));
+  if (householdId) assocCalls.push(associateObjects('notes', noteId, HUBSPOT_HOUSEHOLD_OBJECT_ID, householdId, 104));
+  for (const childId of childIds) {
+    assocCalls.push(associateObjects('notes', noteId, HUBSPOT_CHILD_OBJECT_ID, childId, 18));
+  }
+  await Promise.all(assocCalls);
+}
+
 module.exports = {
   searchContactByEmail,
   searchContactByPhone,
@@ -278,4 +301,6 @@ module.exports = {
   getDeal,
   getContactHouseholds,
   getHouseholdContacts,
+  createNote,
+  associateNote,
 };
