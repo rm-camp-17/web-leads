@@ -15,15 +15,43 @@ async function hubspotFetch(path, options = {}) {
     fetchOptions.headers = { 'Content-Type': 'application/json' };
   }
 
-  const res = await connectors.proxy("hubspot", path, fetchOptions);
+  const MAX_ATTEMPTS = 4;
+  const BASE_DELAY_MS = 1000;
 
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`HubSpot API ${method} ${path} → ${res.status}: ${body}`);
+  let lastError;
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    let res;
+    try {
+      res = await connectors.proxy("hubspot", path, fetchOptions);
+    } catch (networkErr) {
+      lastError = new Error(`HubSpot API ${method} ${path} → network error: ${networkErr.message}`);
+      if (attempt < MAX_ATTEMPTS) {
+        const delay = BASE_DELAY_MS * Math.pow(2, attempt - 1);
+        console.warn(`[hubspot] Network error on attempt ${attempt}/${MAX_ATTEMPTS}, retrying in ${delay}ms…`);
+        await new Promise(r => setTimeout(r, delay));
+        continue;
+      }
+      throw lastError;
+    }
+
+    if (!res.ok) {
+      const body = await res.text();
+      // Only retry on transient server-side errors (5xx); 4xx are permanent client errors
+      if (res.status >= 500 && attempt < MAX_ATTEMPTS) {
+        const delay = BASE_DELAY_MS * Math.pow(2, attempt - 1);
+        console.warn(`[hubspot] ${res.status} on attempt ${attempt}/${MAX_ATTEMPTS} for ${method} ${path}, retrying in ${delay}ms…`);
+        lastError = new Error(`HubSpot API ${method} ${path} → ${res.status}: ${body}`);
+        await new Promise(r => setTimeout(r, delay));
+        continue;
+      }
+      throw new Error(`HubSpot API ${method} ${path} → ${res.status}: ${body}`);
+    }
+
+    const text = await res.text();
+    return text ? JSON.parse(text) : null;
   }
 
-  const text = await res.text();
-  return text ? JSON.parse(text) : null;
+  throw lastError;
 }
 
 async function searchContactByEmail(email) {
