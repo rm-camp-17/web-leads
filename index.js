@@ -12,6 +12,7 @@ const { sendExpertNotification, sendFamilyAcknowledgment, sendTimeoutFollowUp, s
 const { sendExpertSms } = require('./sms');
 const { EXPERTS, CAMP_EXPERTS_OFFICE_ID } = require('./routing-config');
 const { startErrorMonitoring } = require('./error-monitor');
+const { describeCredentials, jobsPaused } = require('./credentials');
 
 const processingLocks = new Map();
 
@@ -42,6 +43,11 @@ app.use(cors({
 }));
 app.use(express.json());
 app.use(express.text({ type: 'text/plain' }));
+
+// Bare health check for Fly: answers without touching the database, HubSpot or Resend.
+app.get('/healthz', (_req, res) => {
+  res.json({ status: 'ok' });
+});
 
 app.get('/', (_req, res) => {
   res.json({ status: 'ok', service: 'Camp Experts Lead Routing Engine' });
@@ -534,6 +540,10 @@ async function handleTimeout(pendingLeadId, contactId, email, normalized) {
 }
 
 setInterval(async () => {
+  if (jobsPaused()) {
+    console.log('[cleanup] LEAD_ROUTER_JOBS_PAUSED is on: skipping the expired-lead sweep');
+    return;
+  }
   try {
     const expired = await sb.getExpiredPendingLeads(12);
     for (const lead of expired) {
@@ -573,6 +583,7 @@ setInterval(async () => {
 const PORT = process.env.PORT || 5000;
 
 async function start() {
+  console.log(describeCredentials());
   await sb.initDatabase();
   startErrorMonitoring();
   app.listen(PORT, '0.0.0.0', () => {

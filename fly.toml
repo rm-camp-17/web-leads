@@ -1,0 +1,45 @@
+# Fly.io configuration for the lead router (docs/MOVE-TO-FLY.md). Replit does not read this file.
+# Exactly one machine, always on: the 5-minute pending-lead sweep and the 9 am / 5 pm error report
+# run inside the server process, so a second copy would double them and a stopped one would skip them.
+# Always deploy with --ha=false (the workflow does); never `fly scale count` above 1.
+# Secrets are not in this file: they are set with `fly secrets set` (names in docs/MOVE-TO-FLY.md).
+
+app = "ce-web-leads"
+primary_region = "sjc"
+kill_signal = "SIGTERM"
+kill_timeout = 30
+
+[build]
+  dockerfile = "Dockerfile"
+
+[deploy]
+  # The one machine is updated in place: stopped, then started on the new image. Never two at once
+  # (bluegreen would start a second machine next to the first, so it is not used).
+  strategy = "rolling"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "8080"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 50
+    hard_limit = 100
+
+  [[http_service.checks]]
+    grace_period = "30s"
+    interval = "30s"
+    method = "GET"
+    path = "/healthz"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
