@@ -2,6 +2,7 @@ const cron = require('node-cron');
 const Anthropic = require('@anthropic-ai/sdk');
 const sb = require('./db');
 const { getResendClient } = require('./notifications');
+const { jobsPaused } = require('./credentials');
 
 const RILEY_EMAIL = 'riley@campexperts.com';
 
@@ -145,13 +146,21 @@ async function runErrorReport() {
   }
 }
 
+function reportUnlessPaused() {
+  if (jobsPaused()) {
+    console.log('[error-monitor] LEAD_ROUTER_JOBS_PAUSED is on: skipping this report');
+    return Promise.resolve();
+  }
+  return runErrorReport();
+}
+
 function startErrorMonitoring() {
   cron.schedule('0 9 * * *', () => {
-    runErrorReport().catch(err => console.error('[error-monitor] 9am report failed:', err.message));
+    reportUnlessPaused().catch(err => console.error('[error-monitor] 9am report failed:', err.message));
   }, { timezone: 'America/New_York' });
 
   cron.schedule('0 17 * * *', () => {
-    runErrorReport().catch(err => console.error('[error-monitor] 5pm report failed:', err.message));
+    reportUnlessPaused().catch(err => console.error('[error-monitor] 5pm report failed:', err.message));
   }, { timezone: 'America/New_York' });
 
   console.log('[error-monitor] Scheduled error reports at 9:00 AM and 5:00 PM ET daily');
