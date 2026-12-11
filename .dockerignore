@@ -1,0 +1,19 @@
+# Keep the build context small and secret-free.
+.git
+.github
+node_modules
+.env
+.env.*
+attached_assets
+territory
+docs
+test
+*.md
+main.py
+pyproject.toml
+uv.lock
+.replit
+supabase-schema.sql
+fly.toml
+Dockerfile
+.dockerignore

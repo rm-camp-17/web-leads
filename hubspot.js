@@ -1,10 +1,11 @@
-const { ReplitConnectors } = require('@replit/connectors-sdk');
+const { createHubspotTransport } = require('./credentials');
 const { HUBSPOT_CHILD_OBJECT_ID, HUBSPOT_HOUSEHOLD_OBJECT_ID } = require('./routing-config');
 function safeLogError(params) {
   try { require('./db').logError(params); } catch (e) { console.error('[safeLogError] Failed to log error:', e.message); }
 }
 
-const connectors = new ReplitConnectors();
+// HUBSPOT_ACCESS_TOKEN set: direct API calls; unset: the Replit HubSpot connector, as before.
+const transport = createHubspotTransport();
 
 async function hubspotFetch(path, options = {}) {
   const method = options.method || 'GET';
@@ -15,7 +16,7 @@ async function hubspotFetch(path, options = {}) {
     fetchOptions.headers = { 'Content-Type': 'application/json' };
   }
 
-  const res = await connectors.proxy("hubspot", path, fetchOptions);
+  const res = await transport.request(path, fetchOptions);
 
   if (!res.ok) {
     const body = await res.text();

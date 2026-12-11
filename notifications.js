@@ -1,43 +1,9 @@
 const { Resend } = require('resend');
 const Anthropic = require('@anthropic-ai/sdk');
 const { EXPERTS } = require('./routing-config');
+const { getResendCredentials } = require('./credentials');
 function safeLogError(params) {
   try { require('./db').logError(params); } catch (e) { console.error('[safeLogError] Failed to log error:', e.message); }
-}
-
-async function getResendCredentials() {
-  const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
-  const xReplitToken = process.env.REPL_IDENTITY
-    ? 'repl ' + process.env.REPL_IDENTITY
-    : process.env.WEB_REPL_RENEWAL
-    ? 'depl ' + process.env.WEB_REPL_RENEWAL
-    : null;
-
-  if (!xReplitToken || !hostname) {
-    throw new Error('Replit connector token not found');
-  }
-
-  const res = await fetch(
-    'https://' + hostname + '/api/v2/connection?include_secrets=true&connector_names=resend',
-    {
-      headers: {
-        'Accept': 'application/json',
-        'X-Replit-Token': xReplitToken,
-      },
-    }
-  );
-
-  if (!res.ok) {
-    throw new Error(`Resend connector API returned ${res.status}`);
-  }
-
-  const data = await res.json();
-  const connection = data.items?.[0];
-
-  if (!connection || !connection.settings.api_key) {
-    throw new Error('Resend not connected');
-  }
-  return { apiKey: connection.settings.api_key, fromEmail: connection.settings.from_email };
 }
 
 async function getResendClient() {
